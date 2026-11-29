@@ -1,43 +1,65 @@
 #!/usr/bin/env python3
-"""Submission entry for make.fun bounty news-image-20261128 — CYBERPUNK v3.
-Stdlib only. No network, no time, no randomness.
-Writes the bundled, pre-rendered front page to the output path.
-
-The image was built offline by render_cyber.py (PIL, local build tool)
-from stories_cyber.json — the 36 dated 28 Nov 2026 stories copied verbatim
-from ../stories.json, plus the same card picks / WHY lines / region counts /
-stat cells as the winner variant. This file deliberately does NOT
-re-render: it copies the bundled bytes, so runs are byte-identical.
-
-Output: /output/entry.png  (or $MAKEFUN_OUTPUT_DIR/entry.png, or out/entry.png)
-"""
+# make.fun entry for bounty news-image-20261128.
+#
+# What this program does, in one sentence: it takes the finished front
+# page that ships inside this repository and places a copy of it where
+# the competition harness expects the entry image to be.
+#
+# The picture itself was produced earlier by render_cyber.py and is
+# stored here as a data file; this script never draws anything, never
+# reaches the network, never reads the clock and never rolls any dice.
+# That is deliberate: the same bytes must come out on every run.
 import os
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "assets", "entry.png")
+# The PNG file signature: every valid PNG file begins with these 8 bytes.
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+# The competition caps the entry image at one mebibyte.
+MAX_IMAGE_BYTES = 1024 * 1024
 
 
-def out_dir():
-    env = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if env:
-        return env
+def pick_output_folder(script_folder):
+    """Decide where entry.png should be written.
+
+    Priority order:
+      1. $MAKEFUN_OUTPUT_DIR, when it is set;
+      2. /output, when that directory already exists on this machine;
+      3. an out/ folder next to this script.
+    """
+    env_folder = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    if env_folder:
+        return env_folder
     if os.path.isdir("/output"):
         return "/output"
-    return os.path.join(HERE, "out")
+    return os.path.join(script_folder, "out")
 
 
 def main():
-    dest_dir = out_dir()
-    os.makedirs(dest_dir, exist_ok=True)
-    dest = os.path.join(dest_dir, "entry.png")
-    with open(SRC, "rb") as f:
-        data = f.read()
-    assert data[:8] == b"\x89PNG\r\n\x1a\n", "bundled asset is not a PNG"
-    assert len(data) <= 1024 * 1024, f"entry.png too large: {len(data)} bytes"
-    with open(dest, "wb") as f:
-        f.write(data)
-    print(dest, len(data), "bytes")
+    script_folder = os.path.dirname(os.path.abspath(__file__))
+    bundled_path = os.path.join(script_folder, "assets", "entry.png")
+
+    with open(bundled_path, "rb") as handle:
+        picture = handle.read()
+
+    if not picture.startswith(PNG_SIGNATURE):
+        print("bundled asset is not a PNG file", file=sys.stderr)
+        return 1
+    if len(picture) > MAX_IMAGE_BYTES:
+        print(
+            "bundled image is too large: %d bytes" % len(picture),
+            file=sys.stderr,
+        )
+        return 1
+
+    target_folder = pick_output_folder(script_folder)
+    os.makedirs(target_folder, exist_ok=True)
+    target_path = os.path.join(target_folder, "entry.png")
+
+    with open(target_path, "wb") as handle:
+        handle.write(picture)
+
+    print("%s %d bytes" % (target_path, len(picture)))
     return 0
 
 
